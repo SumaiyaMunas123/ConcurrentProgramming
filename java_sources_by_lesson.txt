@@ -1,0 +1,2782 @@
+==============================================================================
+LESSON: Lecture 6_Code
+==============================================================================
+
+FILE: src\CachedThreadPool.java
+------------------------------------------------------------------------------
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public class CachedThreadPool {
+    public static void main(String[] args) {
+        ExecutorService executorService= Executors.newCachedThreadPool();
+        for(int i=0; i<100; i++){
+            executorService.submit(new WorkerThread());
+        }
+
+        executorService.shutdownNow();
+    }
+}
+
+
+FILE: src\FixedThreadPool.java
+------------------------------------------------------------------------------
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+//TIP To <b>Run</b> code, press <shortcut actionId="Run"/> or
+// click the <icon src="AllIcons.Actions.Execute"/> icon in the gutter.
+public class FixedThreadPool {
+    public static void main(String[] args) {
+
+//        Executor executor= Executors.newFixedThreadPool(3);
+//        for(int i=0; i<3; i++){
+//            executor.execute(new WorkerThread());
+//        }
+        //TIP Press <shortcut actionId="ShowIntentionActions"/> with your caret at the highlighted text
+        // to see how IntelliJ IDEA suggests fixing it.
+        ExecutorService executor= Executors.newFixedThreadPool(3);// one thread pool with 3 threada
+        for(int i=0; i< 100; i++){
+            executor.submit(new WorkerThread());
+
+        }
+
+        executor.shutdown(); // will terminate the threadpool and process
+    }
+}
+
+
+FILE: src\MultiSlotMain.java
+------------------------------------------------------------------------------
+public class MultiSlotMain {
+    public static void main(String[] args) {
+        MultiSlotSharedBuffer multiSlotSharedBuffer = new MultiSlotSharedBuffer();
+
+        Thread producer = new Thread(() -> {
+            for (int i = 0; i < 5; i++) {
+                multiSlotSharedBuffer.addItem("Item " + i);
+
+            }
+        }, "Producer");
+
+        Thread consumer = new Thread(() -> {
+            for (int i = 0; i < 5; i++) {
+                multiSlotSharedBuffer.removeItem();
+
+            }
+        }, "Consumer");
+        producer.start();
+        consumer.start();
+    }
+}
+
+
+FILE: src\MultiSlotSharedBuffer.java
+------------------------------------------------------------------------------
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+
+public class MultiSlotSharedBuffer {
+    private final Semaphore emptySlots= new Semaphore(5,true );
+    private final Semaphore occupiedSlots= new Semaphore(0, true);
+    private final Semaphore mutex = new Semaphore(1,true);
+    private List<String> items= new ArrayList<>();
+
+    public void addItem(String item){
+        try{
+            emptySlots.acquire();// producer acquires when empty slots are available
+            mutex.acquire();
+            items.add(item);
+            System.out.println(Thread.currentThread().getName()+ " Added "+ item + " to Buffer");
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        }finally {
+            mutex.release();
+            occupiedSlots.release();
+        }
+    }
+
+    public void removeItem(){
+        try{
+            occupiedSlots.tryAcquire(2, TimeUnit.MILLISECONDS);
+            mutex.acquire();
+
+            String item= items.remove(0);
+            System.out.println(Thread.currentThread().getName()+ " Removed item "+ item + " from Buffer");
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        }finally {
+            mutex.release();
+            emptySlots.release();
+        }
+    }
+
+}
+
+
+FILE: src\ScheduledThreadPool.java
+------------------------------------------------------------------------------
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
+public class ScheduledThreadPool {
+    public static void main(String[] args) {
+        ScheduledExecutorService scheduledExecutorService= Executors.newScheduledThreadPool(3);
+        for(int i=0; i <100; i++){
+            scheduledExecutorService.schedule(new WorkerThread(), 5, TimeUnit.SECONDS);
+        }
+
+        scheduledExecutorService.shutdown();
+    }
+}
+
+
+FILE: src\SharedBuffer.java
+------------------------------------------------------------------------------
+import java.util.concurrent.Semaphore;
+
+public class SharedBuffer {
+    private final Semaphore itemAvailable= new Semaphore(0);
+    private final Semaphore itemNotAvailable= new Semaphore(1);
+    private String item;
+
+    public void addItem(String item){
+        try {
+            itemNotAvailable.acquire();// producer acquire permit when item is not available
+            this.item=item;
+            System.out.println(Thread.currentThread().getName()+ " Added item "+ item+ " to Buffer");
+        }catch (InterruptedException e){
+            throw new RuntimeException(e);
+        }finally {
+            itemAvailable.release();// available permit=1
+        }
+    }
+
+    public void removeItem(){
+        try {
+            itemAvailable.acquire();// Consumer consumes when item is available
+            String value=item;
+            item=null;
+            System.out.println(Thread.currentThread().getName()+ " Removed "+ value + " from Buffer");
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        }finally {
+            itemNotAvailable.release();
+        }
+    }
+}
+
+
+FILE: src\SharedBufferMain.java
+------------------------------------------------------------------------------
+public class SharedBufferMain {
+    public static void main(String[] args) {
+        SharedBuffer sharedBuffer= new SharedBuffer();
+
+        Thread producer = new Thread(()->{
+            for(int i=0; i<5; i++){
+                sharedBuffer.addItem("Item "+i);
+            }
+
+        },"Producer");
+
+        Thread consumer = new Thread(()->{
+            for(int i=0; i<5; i++){
+                sharedBuffer.removeItem();
+            }
+
+        },"Consumer");
+        producer.start();
+        consumer.start();
+    }
+}
+
+
+FILE: src\SingleThreadExecutorExample.java
+------------------------------------------------------------------------------
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public class SingleThreadExecutorExample {
+    public static void main(String[] args) {
+        ExecutorService executorService= Executors.newSingleThreadExecutor();
+
+            executorService.submit(new WorkerThread());
+
+
+        executorService.shutdownNow();
+    }
+}
+
+
+FILE: src\WorkerThread.java
+------------------------------------------------------------------------------
+import java.util.concurrent.Executor;
+
+public class WorkerThread implements Runnable{
+    @Override
+    public void run() {
+        for(int i=0; i<10; i++) {
+            System.out.println(Thread.currentThread().getName() + " Executing ..."+i);
+        }
+
+    }
+}
+
+==============================================================================
+LESSON: Lecture 9_Code
+==============================================================================
+
+FILE: src\main\java\org\example\GroupProject.java
+------------------------------------------------------------------------------
+package org.example;
+
+import java.util.concurrent.Phaser;
+
+public class GroupProject {
+    public static void main(String[] args) {
+        Phaser phaser= new Phaser(4);
+
+        for(int i=1; i<=4; i++){
+            int studentId=i;
+            Thread student= new Thread(()->{
+                // phase 1- collecting data
+                try {
+                System.out.println(Thread.currentThread().getName()+
+                        " started collecting data");
+
+                    Thread.sleep(500);// time to collect data
+                    System.out.println(Thread.currentThread().getName()+
+                            " completed collecting data");
+                    phaser.arriveAndAwaitAdvance();// puts the thread to wait until other threads reaches the phase
+                    // phase 2- preparing slides
+                    System.out.println(Thread.currentThread().getName()+
+                            " started preparing slides");
+
+                    Thread.sleep(200);// time to collect data
+                    System.out.println(Thread.currentThread().getName()+
+                            " completed preparing slides");
+                    phaser.arriveAndAwaitAdvance();// waits until all 4 student completes preparing slides
+                    if(studentId==1){
+                        phaser.arriveAndDeregister();
+                        System.out.println(Thread.currentThread().getName()+ " is leaving");
+                    }
+
+                    // phase 3- preparing for the presentation
+                    if(studentId!=1) {
+                        System.out.println(Thread.currentThread().getName() +
+                                " started preparing for presentation");
+                        Thread.sleep(500);
+                        System.out.println(Thread.currentThread().getName() +
+                                " completed preparing for presentation");
+                        phaser.arriveAndDeregister();
+                    }
+                } catch (InterruptedException e) {
+                    throw new RuntimeException(e);
+                }
+            },"Student "+studentId);
+            student.start();
+        }
+    }
+}
+
+
+FILE: src\main\java\org\example\LapRacer.java
+------------------------------------------------------------------------------
+package org.example;
+
+import java.util.concurrent.BrokenBarrierException;
+import java.util.concurrent.CyclicBarrier;
+
+public class LapRacer {
+    public static void main(String[] args) {
+        CyclicBarrier barrier = new CyclicBarrier(3);
+
+        for (int i = 1; i <= 3; i++) {
+            int racerId = i;
+            int finalI = i;
+            int finalI1 = i;
+            Thread racer = new Thread(() -> {
+                try {
+                    System.out.println(Thread.currentThread().getName() + " getting ready");
+
+                    Thread.sleep(finalI * 200);// time to get ready
+                    System.out.println(Thread.currentThread().getName() +
+                            " ready to start");
+                    barrier.await();// waits for all racers to reach start point
+
+                    System.out.println(Thread.currentThread().getName() + " started race");
+
+                    for (int lap = 1; lap <= 3; lap++) {
+                        System.out.println(Thread.currentThread().getName() + " started the lap " + lap);
+                        Thread.sleep(finalI1 * 500);// time taken in each lap
+                        System.out.println(Thread.currentThread().getName() + " completed the lap " + lap);
+                        barrier.await();// waits until all threads reaches the lap
+                        System.out.println(Thread.currentThread().getName() + " moved to the next lap");
+
+                    }
+                } catch (InterruptedException e) {
+                    throw new RuntimeException(e);
+                } catch (BrokenBarrierException e) {
+                    throw new RuntimeException(e);
+                }
+            }, "Racer " + racerId);
+            racer.start();
+        }
+    }
+}
+
+
+FILE: src\main\java\org\example\Main.java
+------------------------------------------------------------------------------
+package org.example;
+
+//TIP To <b>Run</b> code, press <shortcut actionId="Run"/> or
+// click the <icon src="AllIcons.Actions.Execute"/> icon in the gutter.
+public class Main {
+    public static void main(String[] args) {
+        //TIP Press <shortcut actionId="ShowIntentionActions"/> with your caret at the highlighted text
+        // to see how IntelliJ IDEA suggests fixing it.
+        System.out.printf("Hello and welcome!");
+
+        for (int i = 1; i <= 5; i++) {
+            //TIP Press <shortcut actionId="Debug"/> to start debugging your code. We have set one <icon src="AllIcons.Debugger.Db_set_breakpoint"/> breakpoint
+            // for you, but you can always add more by pressing <shortcut actionId="ToggleLineBreakpoint"/>.
+            System.out.println("i = " + i);
+        }
+    }
+}
+
+
+FILE: src\main\java\org\example\ManagerApproval.java
+------------------------------------------------------------------------------
+package org.example;
+
+import java.util.concurrent.CountDownLatch;
+
+public class ManagerApproval {
+    public static void main(String[] args) {
+        CountDownLatch latch= new CountDownLatch(3);
+
+        for(int i=1; i<=3; i++){
+            int employeeid=i;
+            Thread employee= new Thread(()->{
+                System.out.println(Thread.currentThread().getName()+
+                        " started working on Task ");
+                try {
+                    Thread.sleep(1000);// Working time
+                } catch (InterruptedException e) {
+                    throw new RuntimeException(e);
+                }
+                System.out.println(Thread.currentThread().getName()+
+                        " has completed the Task ");
+                latch.countDown();// once task is completed countDown() method should be called
+
+            },"Employee "+ employeeid);
+            employee.start();
+        }
+        Thread manager= new Thread(()->{
+            try {
+                latch.await();// waits until count becomes 0
+            } catch (InterruptedException e) {
+                throw new RuntimeException(e);
+            }
+            System.out.println(Thread.currentThread().getName()+ " Approved the project");
+        },"Manager");
+
+        manager.start();
+
+    }
+}
+
+
+FILE: src\main\java\org\example\OrderDispatch.java
+------------------------------------------------------------------------------
+package org.example;
+
+import java.util.concurrent.CountDownLatch;
+
+public class OrderDispatch {
+    public static void main(String[] args) {
+        CountDownLatch latch= new CountDownLatch(3);
+
+        Thread thread1= new Thread(()->{
+            System.out.println(Thread.currentThread().getName()+
+                    "started checking for availability");
+            try {
+                Thread.sleep(500);
+            } catch (InterruptedException e) {
+                throw new RuntimeException(e);
+            }
+            System.out.println(Thread.currentThread().getName()+
+                    " product is available");
+            latch.countDown();
+        },"Thread 1");
+
+        Thread thread2= new Thread(()->{
+            System.out.println(Thread.currentThread().getName()+
+                    "started verifying the payment");
+            try {
+                Thread.sleep(800);
+            } catch (InterruptedException e) {
+                throw new RuntimeException(e);
+            }
+            System.out.println(Thread.currentThread().getName()+
+                    " verified payment");
+            latch.countDown();
+        },"Thread 2");
+
+        Thread thread3= new Thread(()->{
+            System.out.println(Thread.currentThread().getName()+
+                    " started verifying the location");
+            try {
+                Thread.sleep(500);
+            } catch (InterruptedException e) {
+                throw new RuntimeException(e);
+            }
+            System.out.println(Thread.currentThread().getName()+
+                    " verified location");
+            latch.countDown();
+        },"Thread 3");
+        thread1.start();
+        thread2.start();
+        thread3.start();
+
+        try {
+            latch.await();
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        }
+        System.out.println(" Order can be dispatched");
+    }
+}
+
+
+FILE: src\main\java\org\example\PackageDelivery.java
+------------------------------------------------------------------------------
+package org.example;
+
+import java.util.concurrent.Exchanger;
+
+public class PackageDelivery {
+    public static void main(String[] args) {
+        Exchanger<String> exchanger= new Exchanger();
+
+
+        Thread delivery1= new Thread(()->{
+            try {
+                String package1 = "Package B";
+                System.out.println(Thread.currentThread().getName() + " has: " + package1);
+                String received = exchanger.exchange(package1);
+                System.out.println(Thread.currentThread().getName() + " received " + received);
+            } catch (InterruptedException e) {
+                throw new RuntimeException(e);
+            }
+
+        }, "Worker 1");
+
+        Thread delivery2= new Thread(()->{
+            try {
+                String package2 = "Package A";
+                System.out.println(Thread.currentThread().getName() + " has: " + package2);
+                String received = exchanger.exchange(package2);
+                System.out.println(Thread.currentThread().getName() + " received " + received);
+            } catch (InterruptedException e) {
+                throw new RuntimeException(e);
+            }
+
+        },"Worker 2");
+        delivery1.start();
+        delivery2.start();
+    }
+}
+
+
+FILE: src\main\java\org\example\Race.java
+------------------------------------------------------------------------------
+package org.example;
+
+import java.util.concurrent.BrokenBarrierException;
+import java.util.concurrent.CyclicBarrier;
+
+public class Race {
+    public static void main(String[] args) {
+        CyclicBarrier barrier= new CyclicBarrier(3, ()->{
+            System.out.println("All the racers are ready to start the race");
+            // this action is performed when all threads reaches the common barrier
+        });
+        // 3 racers
+
+        for(int i=1; i<=3; i++){
+            int racerId=i;
+            Thread racer= new Thread(()->{
+                System.out.println(Thread.currentThread().getName()+ " getting ready");
+                try {
+                    Thread.sleep(1000);
+                    System.out.println(Thread.currentThread().getName()+
+                            " is ready to start the race");
+                    barrier.await();// make the thread to wait until other thread reaches common point
+                    System.out.println(Thread.currentThread().getName()+
+                            " have started the race");
+                } catch (InterruptedException e) {
+                    throw new RuntimeException(e);
+                } catch (BrokenBarrierException e) {
+                    throw new RuntimeException(e);
+                }
+            }, "Racer "+ racerId);
+            racer.start();
+        }
+    }
+}
+
+
+FILE: src\main\java\org\example\UniversityProject.java
+------------------------------------------------------------------------------
+package org.example;
+
+import java.util.concurrent.BrokenBarrierException;
+import java.util.concurrent.CyclicBarrier;
+
+public class UniversityProject {
+    public static void main(String[] args) {
+        CyclicBarrier barrier= new CyclicBarrier(3);
+
+        Thread student1= new Thread(()->{
+            System.out.println(Thread.currentThread().getName()+
+                    " started collecting data");
+            try {
+                Thread.sleep(1000);// time taken to collect data
+
+            System.out.println(Thread.currentThread().getName()+
+                    " finished collecting data");
+            barrier.await();
+            // executed once all the threads reaches the barrier
+                System.out.println(Thread.currentThread().getName()+
+                        " started preparing for presentation");
+
+            } catch (InterruptedException e) {
+                throw new RuntimeException(e);
+            }catch (BrokenBarrierException e){
+                throw new RuntimeException(e);
+            }
+        }, "Student 1");
+
+        Thread student2= new Thread(()->{
+            System.out.println(Thread.currentThread().getName()+
+                    " started refining the content");
+            try {
+                Thread.sleep(500);// time taken to collect data
+
+                System.out.println(Thread.currentThread().getName()+
+                        " finished refining the content");
+                barrier.await();
+                // executed once all the threads reaches the barrier
+                System.out.println(Thread.currentThread().getName()+
+                        " started preparing for presentation");
+
+            } catch (InterruptedException e) {
+                throw new RuntimeException(e);
+            }catch (BrokenBarrierException e){
+                throw new RuntimeException(e);
+            }
+        }, "Student 2");
+
+        Thread student3= new Thread(()->{
+            System.out.println(Thread.currentThread().getName()+
+                    " started preparing the slides");
+            try {
+                Thread.sleep(1000);// time taken to collect data
+
+                System.out.println(Thread.currentThread().getName()+
+                        " finished preparing slides");
+                barrier.await();
+                // executed once all the threads reaches the barrier
+                System.out.println(Thread.currentThread().getName()+
+                        " started preparing for presentation");
+
+            } catch (InterruptedException e) {
+                throw new RuntimeException(e);
+            }catch (BrokenBarrierException e){
+                throw new RuntimeException(e);
+            }
+        }, "Student 3");
+        student1.start();
+        student2.start();
+        student3.start();
+    }
+}
+
+==============================================================================
+LESSON: Lecture_4_Code
+==============================================================================
+
+FILE: src\BankAccount.java
+------------------------------------------------------------------------------
+import java.math.BigDecimal;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReadWriteLock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
+
+public class BankAccount {
+    private String accountNo;
+    private BigDecimal balance;
+    private final ReadWriteLock lock= new ReentrantReadWriteLock();
+    private final Lock readerLock= lock.readLock();// used by the readers
+    private final Lock writerLock= lock.writeLock();// used by the writers
+
+
+    public BankAccount(String accountNo, BigDecimal balance){
+        this.accountNo=accountNo;
+        this.balance=balance;
+    }
+
+    public BigDecimal getBalance(){
+        readerLock.lock(); // reader will acquire the lock
+        try{
+            // read the balance
+            System.out.println(Thread.currentThread().getName()+ " Reading....");
+            Thread.sleep(100);
+            return balance;
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        } finally {
+            readerLock.unlock();//
+        }
+    }
+
+    public void deposit(BigDecimal amount){
+        writerLock.lock();// writer will acquire the lock
+        try{
+            if(amount.doubleValue()>0){// check if amount is > 0
+                this.balance= this.balance.add(amount);
+                System.out.println(Thread.currentThread().getName()+ " Deposited "+ amount+ " Current Balance= "+balance);
+            }else{
+                System.out.println("Invalid Amount");
+            }
+        }finally {
+            writerLock.unlock();
+        }
+    }
+
+    public void withdraw(BigDecimal amount){
+        writerLock.lock();
+        try{
+            if(balance.compareTo(amount)>=0){// balance greater than or equal to zero
+                this.balance= this.balance.subtract(amount);
+                System.out.println(Thread.currentThread().getName()+ " Withdrawn "+ amount+ " Current Balance= "+balance);
+
+            }else{
+                System.out.println("Insufficient Balance");
+            }
+        }finally {
+            writerLock.unlock();
+        }
+    }
+}
+
+
+FILE: src\BankAccountMain.java
+------------------------------------------------------------------------------
+import java.math.BigDecimal;
+
+public class BankAccountMain {
+    public static void main(String[] args) {
+        BankAccount bankAccount= new BankAccount("463640",new BigDecimal(10000));
+        Thread[] readers= new Thread[5];
+
+        for(int i=0; i<readers.length; i++) {
+            readers[i] = new Thread(() -> {
+                bankAccount.getBalance();
+            }, "Reader " + i);
+            readers[i].start();
+        }
+
+            Thread writer1= new Thread(()->{
+                bankAccount.deposit(new BigDecimal(1000));
+            }, "Writer 1");
+
+            Thread writer2= new Thread(()->{
+                bankAccount.withdraw(new BigDecimal(2000));
+            }, "Writer 2");
+            Thread writer3= new Thread(()->{
+                bankAccount.deposit(new BigDecimal(500));
+            }, "Writer 3");
+
+            writer1.start();
+            writer2.start();
+            writer3.start();
+            try {
+                for (Thread reader : readers) {
+                    reader.join();
+                }
+                writer1.join();
+                writer2.join();
+                writer3.join();
+            }catch (InterruptedException e){
+                throw new RuntimeException(e);
+            }
+        System.out.println("Final Balance = "+ bankAccount.getBalance());
+    }
+}
+
+
+FILE: src\BlockingQueueMain.java
+------------------------------------------------------------------------------
+public class BlockingQueueMain {
+    public static void main(String[] args) {
+        PCBlockingQueue pcBlockingQueue = new PCBlockingQueue(5);
+        Thread producer = new Thread(() -> {
+            for (int i = 0; i < 10; i++) {
+                pcBlockingQueue.placeOrder("Food " + i);
+            }
+        }, "Producer");
+
+        Thread consumer = new Thread(() -> {
+            for (int i = 0; i < 10; i++) {
+                pcBlockingQueue.takeOrder();
+            }
+        }, "Consumer");
+        producer.start();
+        consumer.start();
+    }
+}
+
+
+FILE: src\Main.java
+------------------------------------------------------------------------------
+//TIP To <b>Run</b> code, press <shortcut actionId="Run"/> or
+// click the <icon src="AllIcons.Actions.Execute"/> icon in the gutter.
+public class Main {
+    public static void main(String[] args) {
+        //TIP Press <shortcut actionId="ShowIntentionActions"/> with your caret at the highlighted text
+        // to see how IntelliJ IDEA suggests fixing it.
+        System.out.printf("Hello and welcome!");
+
+        for (int i = 1; i <= 5; i++) {
+            //TIP Press <shortcut actionId="Debug"/> to start debugging your code. We have set one <icon src="AllIcons.Debugger.Db_set_breakpoint"/> breakpoint
+            // for you, but you can always add more by pressing <shortcut actionId="ToggleLineBreakpoint"/>.
+            System.out.println("i = " + i);
+        }
+    }
+}
+
+
+FILE: src\MultiOrder.java
+------------------------------------------------------------------------------
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.Condition;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantLock;
+
+public class MultiOrder {
+    private List<String> orders;
+    private int capacity;
+    private final Lock lock = new ReentrantLock(true);
+    private final Condition notFull = lock.newCondition();
+    private final Condition notEmpty = lock.newCondition();
+
+    public MultiOrder(int capacity) {
+        this.capacity = capacity;
+        orders = new ArrayList<>(capacity);
+    }
+
+    public void placeOrder(String food) {
+        lock.lock();// acquire the lock
+        try {
+            while (orders.size() == capacity) {
+                System.out.println(Thread.currentThread().getName() + " Waiting...");
+                notFull.await();// producer will wait until list is not full
+            }
+            // oder can be placed
+            orders.add(food);// placing the order
+            System.out.println(Thread.currentThread().getName() + " Placed the order " + food);
+            notEmpty.signalAll(); // notifies all waiting consumer thread
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        } finally {
+            lock.unlock();// release the lock
+        }
+    }
+
+    public void takeOrder() {
+        lock.lock();// acquire the lock
+        try {
+            while (orders.isEmpty()){
+                System.out.println(Thread.currentThread().getName()+ " Waiting... ");
+                notEmpty.await();// Consumer should wait until list is not empty
+            }
+            // list is not empty consumer can consume
+            String food= orders.remove(0);
+            System.out.println(Thread.currentThread().getName()+ " Took the order "+ food );
+            notFull.signalAll();// notifies all producer threads that are waiting
+        }catch (InterruptedException e){
+            throw new RuntimeException(e);
+        }finally {
+            lock.unlock();// release the lock
+        }
+    }
+}
+
+
+FILE: src\MultiOrderMain.java
+------------------------------------------------------------------------------
+public class MultiOrderMain {
+    public static void main(String[] args) {
+        MultiOrder multiOrder= new MultiOrder(5);
+        Thread[] producers= new Thread[5];
+        Thread[] consumers = new Thread[5];
+
+        for(int i=0; i< producers.length; i++){
+            producers[i]= new Thread(()->{
+                for(int j=0; j<5; j++){
+                    multiOrder.placeOrder("Food "+j);
+                }
+            },"Producer "+i);
+            producers[i].start();
+        }
+
+        for(int i=0; i< consumers.length; i++){
+            consumers[i]= new Thread(()->{
+                for(int j=0; j<5; j++){
+                    multiOrder.takeOrder();
+                }
+            },"Consumer "+i);
+            consumers[i].start();
+        }
+    }
+}
+
+
+FILE: src\PCBlockingQueue.java
+------------------------------------------------------------------------------
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
+
+public class PCBlockingQueue {
+    private BlockingQueue<String> orders;
+
+    private int capacity;
+
+
+    public PCBlockingQueue(int capacity) {
+        this.capacity = capacity;
+        orders = new ArrayBlockingQueue<>(capacity);
+    }
+
+    public void placeOrder(String food) {
+        try {
+            System.out.println(Thread.currentThread().getName() + " Placed Order " + food);
+            orders.put(food);
+
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    public void takeOrder() {
+        try {
+           String order= orders.take();
+            System.out.println(Thread.currentThread().getName() + " Took the order  " + order);
+
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        }
+    }
+}
+
+==============================================================================
+LESSON: Lecture2_Code
+==============================================================================
+
+FILE: src\main\java\org\example\DaemonThread.java
+------------------------------------------------------------------------------
+package org.example;
+
+public class DaemonThread {
+    public static void main(String[] args) {
+        Thread customer= new Thread(()->{
+            for(int i=1; i<=5; i++){
+                System.out.println(Thread.currentThread().getName() + "is ordering " + i);
+                try {
+                    Thread.sleep(300);
+                } catch (InterruptedException e) {
+                    throw new RuntimeException(e);
+                }
+            }
+        }, "Customer");
+
+        Thread waiter= new Thread(()->{
+            for(int i=1; i<=5; i++){
+                System.out.println(Thread.currentThread().getName() + "is transiting order " + i);
+                try {
+                    Thread.sleep(300);
+                } catch (InterruptedException e) {
+                    throw new RuntimeException(e);
+                }
+            }
+        }, "Waiter");
+
+        Thread chef= new Thread(()->{
+            for(int i=1; i<=5; i++){
+                System.out.println(Thread.currentThread().getName() + "is Preparing ordering " + i);
+                try {
+                    Thread.sleep(300);
+                } catch (InterruptedException e) {
+                    throw new RuntimeException(e);
+                }
+            }
+        }, "Chef");
+
+        Thread cleaner= new Thread(()->{
+            for(int i=1; i<=5; i++){
+                System.out.println(Thread.currentThread().getName() + "is Cleaning " + i);
+                try {
+                    Thread.sleep(1000);
+                } catch (InterruptedException e) {
+                    throw new RuntimeException(e);
+                }
+            }
+        }, "Cleaner");
+
+        cleaner.setDaemon(true);
+        customer.start();
+        waiter.start();
+        chef.start();
+        cleaner.start();
+
+
+    }
+}
+
+
+FILE: src\main\java\org\example\Main.java
+------------------------------------------------------------------------------
+package org.example;
+
+//TIP To <b>Run</b> code, press <shortcut actionId="Run"/> or
+// click the <icon src="AllIcons.Actions.Execute"/> icon in the gutter.
+public class Main {
+    public static void main(String[] args) {
+        Thread thread1 = new Thread(()->{
+            for(int i=0; i<5; i++){
+                System.out.println(Thread.currentThread().getName() +"- " + i);
+            }
+
+        },"Thread1");
+        Thread thread2 = new Thread(()->{
+            for(int i=0; i<5; i++){
+                System.out.println(Thread.currentThread().getName()+"- " + i);
+            }
+
+        },"Thread2");
+
+        Thread thread3 = new Thread(()->{
+            for(int i=0; i<5; i++){
+                System.out.println(Thread.currentThread().getName() +"- " + i);
+            }
+
+        },"Thread3");
+
+        System.out.println(thread1.getPriority());
+        thread1.setPriority(Thread.MIN_PRIORITY);
+        thread2.setPriority(Thread.NORM_PRIORITY);
+        thread3.setPriority(Thread.MAX_PRIORITY);
+
+
+        thread1.start();
+        thread2.start();
+        thread3.start();
+    }
+}
+
+
+FILE: src\main\java\org\example\Order.java
+------------------------------------------------------------------------------
+package org.example;
+
+public class Order {
+    private String order;
+    private boolean orderAvailable=false;
+
+    public synchronized void placeOrder(String food){
+        while (orderAvailable){
+            try {
+                wait();
+            } catch (InterruptedException e) {
+                throw new RuntimeException(e);
+            }
+        }
+
+        this.order=food;// producer place order
+        orderAvailable=true;
+        System.out.println(Thread.currentThread().getName() +"- placed the order "+ food);
+        notifyAll();
+    }
+
+    public synchronized void takeOrder(){
+        while (!orderAvailable){
+            try {
+                wait();
+            } catch (InterruptedException e) {
+                throw new RuntimeException(e);
+            }
+            System.out.println(Thread.currentThread().getName()+ "- Consumed the order- "+order);
+            orderAvailable=false;
+            notifyAll();
+        }
+    }
+
+}
+
+
+FILE: src\main\java\org\example\OrderMain.java
+------------------------------------------------------------------------------
+package org.example;
+
+public class OrderMain {
+    public static void main(String[] args) {
+        Order order= new Order();
+        Thread producer= new Thread(()->{
+            for(int i=0; i<5; i++){
+                order.placeOrder("Food "+ i);
+            }
+        },"Producer");
+
+        Thread consumer= new Thread(()->{
+            for(int i=0; i<5; i++){
+                order.takeOrder();
+            }
+        }, "Consumer");
+
+        producer.start();
+        consumer.start();
+        try {
+            producer.join();
+            consumer.join();
+        }catch (InterruptedException e){
+            e.printStackTrace();
+        }
+    }
+}
+
+
+FILE: src\main\java\org\example\TicketCounter.java
+------------------------------------------------------------------------------
+package org.example;
+
+public class TicketCounter {
+    private int ticketCount=10;
+
+// 1. Synchronyzed Instance Method
+//    public synchronized void purchaseTicket(){
+//        if(ticketCount>0){
+//            ticketCount--;
+//            System.out.println(Thread.currentThread().getName() + " Purchased");
+//        }else{
+//            System.out.println("Tickets are sold out");
+//        }
+//        System.out.println("Available tickets = "+ ticketCount);
+//    }
+
+    //2. Synchronyzed Instance Block
+
+    public void purchaseTicket(){
+
+        System.out.println("Before Synchronyzation");
+
+        synchronized (this) {
+            if (ticketCount > 0) {
+                ticketCount--;
+                System.out.println(Thread.currentThread().getName() + " Purchased");
+            } else {
+                System.out.println("Tickets are sold out");
+            }
+            System.out.println("Available tickets = " + ticketCount);
+        }
+
+        System.out.println("After Synchronyzation");
+    }
+// 1. Synchronyzed Instance Method
+//    public synchronized void returnTicket(){
+//        if(ticketCount<=9){
+//            ticketCount++;
+//            System.out.println(Thread.currentThread().getName() +" Returned Ticket");
+//        }else{
+//            System.out.println("All tickets are available");
+//        }
+//
+//        System.out.println("Available ticket count "+ ticketCount);
+//    }
+
+    // 2. Synchronyzed Instance Block
+
+    public  void returnTicket(){
+
+        System.out.println("Before Synchronyzation");
+        synchronized (this) {
+            if (ticketCount <= 9) {
+                ticketCount++;
+                System.out.println(Thread.currentThread().getName() + " Returned Ticket");
+            } else {
+                System.out.println("All tickets are available");
+            }
+
+            System.out.println("Available ticket count " + ticketCount);
+
+            System.out.println("After Synchronyzation");
+        }
+    }
+}
+
+
+FILE: src\main\java\org\example\TicketCounterStatic.java
+------------------------------------------------------------------------------
+package org.example;
+
+public class TicketCounterStatic {
+    private static int ticketCount=10;
+        //1. Static Synchronyzed Method
+//    public static synchronized void purchaseTicket(){
+//        if(ticketCount>0){
+//            ticketCount--;
+//            System.out.println(Thread.currentThread().getName() + " Purchased");
+//        }else{
+//            System.out.println("Tickets are sold out");
+//        }
+//        System.out.println("Available tickets = "+ ticketCount);
+//    }
+
+    //2. Static Synchronyzed Block
+    public static void purchaseTicket(){
+        System.out.println("Before Synchronyzation");
+        synchronized (TicketCounterStatic.class) {
+            if (ticketCount > 0) {
+                ticketCount--;
+                System.out.println(Thread.currentThread().getName() + " Purchased");
+            } else {
+                System.out.println("Tickets are sold out");
+            }
+            System.out.println("Available tickets = " + ticketCount);
+        }
+
+        System.out.println("After Synchronyzation");
+    }
+
+    // 1. Synchronyzed Static Method
+//    public static synchronized void returnTicket(){
+//        if(ticketCount<=9){
+//            ticketCount++;
+//            System.out.println(Thread.currentThread().getName() +" Returned Ticket");
+//        }else{
+//            System.out.println("All tickets are available");
+//        }
+//
+//        System.out.println("Available ticket count "+ ticketCount);
+//    }
+
+    // 2. Synchronyzed Static Block
+
+    public static void returnTicket(){
+        System.out.println("Before Synchronyzation");
+        synchronized (TicketCounterStatic.class) {
+            if (ticketCount <= 9) {
+                ticketCount++;
+                System.out.println(Thread.currentThread().getName() + " Returned Ticket");
+            } else {
+                System.out.println("All tickets are available");
+            }
+
+            System.out.println("Available ticket count " + ticketCount);
+
+            System.out.println("After Synchronyzation");
+        }
+    }
+}
+
+
+FILE: src\main\java\org\example\TicketCounterStaticMain.java
+------------------------------------------------------------------------------
+package org.example;
+
+public class TicketCounterStaticMain {
+    public static void main(String[] args) {
+        Thread thread1= new Thread(()->{
+            for(int i=0; i<5; i++){
+                TicketCounterStatic.purchaseTicket();
+
+            }
+        }, "Thread 1");
+
+        Thread thread2= new Thread(()->{
+            for(int i=0; i<5; i++){
+                TicketCounterStatic.returnTicket();
+            }
+        }, "Thread 2");
+        thread1.start();
+        thread2.start();
+    }
+}
+
+
+FILE: src\main\java\org\example\TicketMain.java
+------------------------------------------------------------------------------
+package org.example;
+
+public class TicketMain {
+    public static void main(String[] args) {
+        TicketCounter ticketCounter= new TicketCounter();
+        Thread thread1= new Thread(()->{
+            for(int i=0; i<5; i++){
+                ticketCounter.purchaseTicket();
+            }
+        }, "Thread 1");
+
+        Thread thread2= new Thread(()->{
+            for(int i=0; i<5; i++){
+                ticketCounter.returnTicket();
+            }
+        }, "Thread 2");
+
+        thread1.start();
+        thread2.start();
+    }
+}
+
+
+FILE: src\main\java\org\example\VolatileVariable.java
+------------------------------------------------------------------------------
+package org.example;
+
+public class VolatileVariable {
+    private static volatile boolean running=true;
+    public static void main(String[] args) {
+        Thread thread1= new Thread(()->{
+            while (running){
+                System.out.println("Running");
+            }
+        });
+        thread1.start();
+
+        try {
+            Thread.sleep(1000);
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        }
+
+        running=false;
+        System.out.println("Running Stopped");
+
+    }
+}
+
+==============================================================================
+LESSON: Lecture5_Code
+==============================================================================
+
+FILE: src\CarMain.java
+------------------------------------------------------------------------------
+public class CarMain {
+    public static void main(String[] args) {
+        ParkingSlot parkingSlot= new ParkingSlot();
+        Thread thread= new Thread(()->{
+            for(int i=1; i<=5; i++){
+                String car= "Car "+i;
+                parkingSlot.carPark(car);
+            }
+        });
+        thread.start();
+    }
+}
+
+
+FILE: src\Main.java
+------------------------------------------------------------------------------
+//TIP To <b>Run</b> code, press <shortcut actionId="Run"/> or
+// click the <icon src="AllIcons.Actions.Execute"/> icon in the gutter.
+public class Main {
+    public static void main(String[] args) {
+        //TIP Press <shortcut actionId="ShowIntentionActions"/> with your caret at the highlighted text
+        // to see how IntelliJ IDEA suggests fixing it.
+        SharedFile sharedFile = new SharedFile();
+
+        for (int i = 1; i < 3; i++) {
+            Thread reader = new Thread(() -> {
+                for (int j = 0; j < 4; j++) {
+                    try {
+                        sharedFile.read();
+                    } catch (InterruptedException e) {
+                        throw new RuntimeException(e);
+                    }
+                }
+            }, "Reader");
+
+            reader.start();
+        }
+
+
+        for (int i = 0; i < 3; i++) {
+
+
+            Thread writer = new Thread(() -> {
+                for (int j = 0; j < 4; j++) {
+                    try {
+                        sharedFile.write("New Content" + j);
+                    } catch (InterruptedException e) {
+                        throw new RuntimeException(e);
+                    }
+
+                }
+            }, "Writer");
+            writer.start();
+
+        }
+
+
+    }
+}
+
+
+FILE: src\MultiOrder.java
+------------------------------------------------------------------------------
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Semaphore;
+
+public class MultiOrder {
+    private final Semaphore emptySlots= new Semaphore(5);
+    private final Semaphore occupiedSlots= new Semaphore(0);
+    private final Semaphore mutex= new Semaphore(1);
+    private List<String> orders= new ArrayList<>();
+
+    public void placeOrder(String food){
+        try{
+            emptySlots.acquire();// producer acquires lock based on permit
+            mutex.acquire();// ensure only one thread access the shared resource at a time
+
+            orders.add(food);// producer produces order
+            System.out.println(Thread.currentThread().getName()+ "- Placed order "+food);
+            Thread.sleep(500);
+
+        }catch (InterruptedException e){
+            throw new RuntimeException(e);
+        }finally {
+            mutex.release();
+            occupiedSlots.release();
+        }
+    }
+
+
+    public void takeOrder(){
+        try{
+            occupiedSlots.acquire();
+            mutex.acquire();
+
+            String food= orders.remove(0);
+            System.out.println(Thread.currentThread().getName()+ "- Took the order "+food);
+        }catch (InterruptedException e){
+            throw new RuntimeException(e);
+        }finally {
+            mutex.release();
+            emptySlots.release();
+        }
+    }
+}
+
+
+FILE: src\MultiOrderMain.java
+------------------------------------------------------------------------------
+public class MultiOrderMain {
+    public static void main(String[] args) {
+        MultiOrder multiOrder= new MultiOrder();
+
+        Thread producer= new Thread(()-> {
+            for(int i=1; i<=5; i++){
+               multiOrder.placeOrder("Food "+i);
+            }
+        }, "Producer");
+
+        Thread consumer= new Thread(()-> {
+            for(int i=1; i<=5; i++){
+                multiOrder.takeOrder();
+            }
+        }, "Consumer");
+        producer.start();
+        consumer.start();
+
+    }
+}
+
+
+FILE: src\Order.java
+------------------------------------------------------------------------------
+import java.util.concurrent.Semaphore;
+
+public class Order {
+    private String food;
+    private final Semaphore orderAvailable = new Semaphore(0);
+    private final Semaphore orderNotAvailable = new Semaphore(1);
+
+    public void placeOrder(String food) {
+        try {
+            orderNotAvailable.acquire();// producer can produce when order is not available
+            this.food=food;
+            System.out.println(Thread.currentThread().getName() + "- Placed the order " + food);
+            Thread.sleep(1000);
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        } finally {
+            orderAvailable.release();// no.of permit =1
+        }
+    }
+
+    public void takeOrder(){
+        try{
+            orderAvailable.acquire();// Consumer acquires the permit when order is available
+            System.out.println(Thread.currentThread().getName()+ "- Preparing");
+            Thread.sleep(2000);// preparing food
+            System.out.println(Thread.currentThread().getName()+ "- Prepared order "+ food);
+        }catch (InterruptedException e){
+            throw new RuntimeException(e);
+        }finally {
+            orderNotAvailable.release();// no.of permit=1
+        }
+    }
+}
+
+
+FILE: src\OrderMainSingleSlot.java
+------------------------------------------------------------------------------
+public class OrderMainSingleSlot {
+    public static void main(String[] args) {
+        Order order= new Order();
+        Thread producer= new Thread(()-> {
+            for(int i=1; i<=5; i++){
+                order.placeOrder("Food "+i);
+            }
+        }, "Producer");
+
+        Thread consumer= new Thread(()-> {
+            for(int i=1; i<=5; i++){
+                order.takeOrder();
+            }
+        }, "Consumer");
+
+        producer.start();
+        consumer.start();
+    }
+}
+
+
+FILE: src\ParkingSlot.java
+------------------------------------------------------------------------------
+import java.util.concurrent.Semaphore;
+
+public class ParkingSlot {
+
+    private final Semaphore slot= new Semaphore(1);
+
+
+    public void carPark(String car){
+        try{
+            slot.acquire();
+            System.out.println(car +"- Parked");
+            Thread.sleep(2000);
+            System.out.println(car + "- Leaving");
+        }catch (InterruptedException e){
+            throw new RuntimeException(e);
+        }finally {
+            slot.release();
+        }
+    }
+}
+
+
+FILE: src\ReadWriteMain.java
+------------------------------------------------------------------------------
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+
+public class ReadWriteMain {
+    public static void main(String[] args) {
+        SharedFileReadWrite sharedFileReadWrite= new SharedFileReadWrite();
+        Thread[] readers= new Thread[5];
+
+        Thread[] writers= new Thread[5];
+
+        for(int i=0; i< readers.length; i++) {
+            readers[i] = new Thread(() -> {
+                for (int j = 0; j < 5; j++) {
+                    try {
+                        sharedFileReadWrite.read();
+                    } catch (InterruptedException e) {
+                        throw new RuntimeException(e);
+                    }
+                }
+
+            }, "Reader " + i);
+            readers[i].start();
+        }
+
+        for(int i=0; i< writers.length; i++) {
+            writers[i] = new Thread(() -> {
+                for (int j = 0; j < 5; j++) {
+                    try {
+                        sharedFileReadWrite.write("New Content"+j);
+                    } catch (InterruptedException e) {
+                        throw new RuntimeException(e);
+                    }
+                }
+
+
+            }, "Writer " + i);
+            writers[i].start();
+        }
+    }
+}
+
+
+FILE: src\SharedFile.java
+------------------------------------------------------------------------------
+
+public class SharedFile {
+
+    private String content = "Read data";
+    private int readCount = 0;
+    private int waitingWriters = 0;
+    private boolean writing = false;
+
+    // Reader entry
+    public synchronized void startRead()
+            throws InterruptedException {
+
+        while (writing || waitingWriters > 0) {
+            System.out.println(
+                    Thread.currentThread().getName()
+                            + " is waiting to read..."
+            );
+            wait();
+        }
+
+        readCount++;
+
+        System.out.println(
+                Thread.currentThread().getName()
+                        + " started reading. Read count is " + readCount
+        );
+    }
+
+    // Reader exit
+    public synchronized void endRead() {
+
+        readCount--;
+
+        System.out.println(
+                Thread.currentThread().getName()
+                        + " stopped reading. Read count is " + readCount
+        );
+
+        if (readCount == 0) {
+            notifyAll();
+        }
+    }
+
+    // Writer entry
+    public synchronized void startWrite()
+            throws InterruptedException {
+
+        waitingWriters++;
+
+        try {
+            while (writing || readCount > 0) {
+                System.out.println(
+                        Thread.currentThread().getName()
+                                + " is waiting to write..."
+                );
+                wait();
+            }
+
+            writing = true;
+
+            System.out.println(
+                    Thread.currentThread().getName()
+                            + " started writing"
+            );
+
+        } finally {
+            waitingWriters--;
+        }
+    }
+
+    // Writer exit
+    public synchronized void endWrite() {
+
+        writing = false;
+
+        System.out.println(
+                Thread.currentThread().getName()
+                        + " finished writing"
+        );
+
+        notifyAll();
+    }
+
+    // Read operation
+    public void read() throws InterruptedException {
+
+        startRead();
+
+        try {
+            System.out.println(
+                    Thread.currentThread().getName()
+                            + " reads content: " + content
+            );
+
+            Thread.sleep(500);
+
+        } finally {
+            endRead();
+        }
+    }
+
+    // Write operation
+    public void write(String newContent)
+            throws InterruptedException {
+
+        startWrite();
+
+        try {
+            Thread.sleep(300);
+            content = newContent;
+
+            System.out.println(
+                    Thread.currentThread().getName()
+                            + " wrote: " + content
+            );
+
+        } finally {
+            endWrite();
+        }
+    }
+}
+
+
+FILE: src\SharedFileReadWrite.java
+------------------------------------------------------------------------------
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReadWriteLock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
+
+public class SharedFileReadWrite {
+
+    private String content = "Read data";
+
+    private final ReadWriteLock lock =
+            new ReentrantReadWriteLock(true);
+    private final Lock readLock = lock.readLock();
+    private final Lock writeLock = lock.writeLock();
+
+    // Read method
+    public void read() throws InterruptedException {
+
+        readLock.lock();
+
+        try {
+            System.out.println(
+                    Thread.currentThread().getName()
+                            + " reads content: " + content
+            );
+
+            Thread.sleep(500);
+
+        } finally {
+            readLock.unlock();
+        }
+    }
+
+    // Write method
+    public void write(String newContent)
+            throws InterruptedException {
+
+        writeLock.lock();
+
+        try {
+            System.out.println(
+                    Thread.currentThread().getName()
+                            + " started writing"
+            );
+
+            Thread.sleep(300);
+            content = newContent;
+
+            System.out.println(
+                    Thread.currentThread().getName()
+                            + " wrote: " + content
+            );
+
+        } finally {
+            writeLock.unlock();
+        }
+    }
+}
+
+
+==============================================================================
+LESSON: Lecture8PT
+==============================================================================
+
+FILE: src\BillCalculation.java
+------------------------------------------------------------------------------
+import java.util.concurrent.Callable;
+
+public class BillCalculation implements Callable<Double> {
+    private Electricity electricity;
+
+    public BillCalculation(Electricity electricity) {
+        this.electricity = electricity;
+    }
+
+    @Override
+    public Double call() throws Exception {
+        double totalBill= electricity.totalBill();
+        return totalBill ;
+    }
+}
+
+
+FILE: src\BookingaTicket.java
+------------------------------------------------------------------------------
+public class BookingaTicket implements Runnable{
+    private int customerID;
+    public BookingaTicket(int customerID){
+        this.customerID=customerID;
+    }
+    @Override
+    public void run() {
+        System.out.println(Thread.currentThread().getName()+
+                "- Customer ID: "+customerID+ " Started booking Ticket");
+        try {
+            Thread.sleep(1000);
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        }
+        System.out.println(Thread.currentThread().getName()+
+                "- Customer ID: "+customerID+ " Finished booking Ticket");
+    }
+}
+
+
+FILE: src\Electricity.java
+------------------------------------------------------------------------------
+public class Electricity {
+    private int houseID;
+    private int unitUsed;
+    private double ratePerUnit;
+
+    public Electricity(int houseID, int unitUsed, double ratePerUnit) {
+        this.houseID = houseID;
+        this.unitUsed = unitUsed;
+        this.ratePerUnit = ratePerUnit;
+    }
+    public double totalBill(){
+        return unitUsed*ratePerUnit;
+    }
+}
+
+
+FILE: src\ElectricityBill.java
+------------------------------------------------------------------------------
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+public class ElectricityBill {
+    public static void main(String[] args) {
+        Electricity[] electricities= new Electricity[10];
+        for(int i=0; i<electricities.length;i++){
+            electricities[i]= new Electricity(i, i*25, i*1000);
+        }
+        List<Future<Double>> futureList= new ArrayList<>();
+        ExecutorService executorService= Executors.newFixedThreadPool(2);
+        for(Electricity electricity: electricities){
+           futureList.add(executorService.submit(new BillCalculation(electricity)));
+        }
+
+        for (int i=0; i<futureList.size(); i++){
+            Future<Double> future= futureList.get(i);
+            try {
+                System.out.println("House ID: " + i + " | Total Bill: " + future.get());
+            }catch (InterruptedException e){
+                throw new RuntimeException(e);
+            }catch (ExecutionException e){
+                throw new RuntimeException(e);
+            }
+        }
+        executorService.shutdown();
+    }
+}
+
+
+FILE: src\Main.java
+------------------------------------------------------------------------------
+import java.util.concurrent.Executors;
+
+//TIP To <b>Run</b> code, press <shortcut actionId="Run"/> or
+// click the <icon src="AllIcons.Actions.Execute"/> icon in the gutter.
+public class Main {
+    public static void main(String[] args) {
+        //TIP Press <shortcut actionId="ShowIntentionActions"/> with your caret at the highlighted text
+        // to see how IntelliJ IDEA suggests fixing it.
+        System.out.printf("Hello and welcome!");
+
+
+        for (int i = 1; i <= 5; i++) {
+            //TIP Press <shortcut actionId="Debug"/> to start debugging your code. We have set one <icon src="AllIcons.Debugger.Db_set_breakpoint"/> breakpoint
+            // for you, but you can always add more by pressing <shortcut actionId="ToggleLineBreakpoint"/>.
+            System.out.println("i = " + i);
+        }
+    }
+}
+
+
+FILE: src\TicketMain.java
+------------------------------------------------------------------------------
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+
+public class TicketMain {
+    public static void main(String[] args) {
+        ThreadPoolExecutor executor= new ThreadPoolExecutor(2,
+                4,5, TimeUnit.SECONDS,
+                new ArrayBlockingQueue<>(5),
+                new ThreadPoolExecutor.CallerRunsPolicy());
+        for(int i=0; i< 20; i++){
+            executor.submit(new BookingaTicket(i));
+        }
+        executor.shutdown();
+    }
+}
+
+
+FILE: src\TravelCost.java
+------------------------------------------------------------------------------
+import java.util.concurrent.Callable;
+
+public class TravelCost implements Callable<Double> {
+    private TravelDetails travelDetails;
+
+    public TravelCost(TravelDetails travelDetails){
+        this.travelDetails=travelDetails;
+    }
+    @Override
+    public Double call() throws Exception {
+        double totalCost= travelDetails.calculateTotalCost();
+        return totalCost;
+    }
+}
+
+
+FILE: src\TravelDetails.java
+------------------------------------------------------------------------------
+public class TravelDetails {
+    private int travelId;
+    private String destination;
+    private int noOfDays;
+    private double costPerDay;
+
+    public TravelDetails(int travelId, String destination, int noOfDays, double costPerDay) {
+        this.travelId = travelId;
+        this.destination = destination;
+        this.noOfDays = noOfDays;
+        this.costPerDay = costPerDay;
+    }
+    public double calculateTotalCost(){
+        return noOfDays*costPerDay;
+    }
+}
+
+
+FILE: src\TravelMain.java
+------------------------------------------------------------------------------
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.*;
+
+public class TravelMain {
+    public static void main(String[] args) {
+        TravelDetails travelDetails1= new TravelDetails(1,"India",5,40500);
+        TravelDetails travelDetails2= new TravelDetails(2,"China",10,20500);
+        TravelDetails travelDetails3= new TravelDetails(3,"Japan",15,30500);
+        TravelDetails travelDetails4= new TravelDetails(4,"Russia",25,45500);
+        TravelDetails travelDetails5= new TravelDetails(5,"Australia",8,50500);
+        List<Callable<Double>> tasks= new ArrayList<>();
+        // invokeAll accepts list of callable tasks
+        tasks.add(new TravelCost(travelDetails1));
+        tasks.add(new TravelCost(travelDetails2));
+        tasks.add(new TravelCost(travelDetails3));
+        tasks.add(new TravelCost(travelDetails4));
+        tasks.add(new TravelCost(travelDetails5));
+
+        ExecutorService service=Executors.newFixedThreadPool(2);
+        try {
+            List<Future<Double>> futureList = service.invokeAll(tasks);
+            // Submits all 5 tasks at once waits until all task
+            // completes its execution and returns results of all tasks
+
+            for (int i=0; i<futureList.size(); i++){
+                Future future= futureList.get(i);
+                System.out.println("Travel ID: "+i+ " Total Cost: "+future.get());
+            }
+        }catch (InterruptedException e){
+            throw new RuntimeException(e);
+        }catch (ExecutionException e){
+            throw new RuntimeException(e);
+        }
+        service.shutdown();
+    }
+}
+
+
+FILE: src\TravelMain2.java
+------------------------------------------------------------------------------
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public class TravelMain2 {
+    public static void main(String[] args) {
+        TravelDetails travelDetails1 = new TravelDetails(1, "India", 5, 40500);
+        TravelDetails travelDetails2 = new TravelDetails(2, "China", 10, 20500);
+        TravelDetails travelDetails3 = new TravelDetails(3, "Japan", 15, 30500);
+        TravelDetails travelDetails4 = new TravelDetails(4, "Russia", 25, 45500);
+        TravelDetails travelDetails5 = new TravelDetails(5, "Australia", 8, 50500);
+        List<Callable<Double>> tasks = new ArrayList<>();
+        // invokeAll accepts list of callable tasks
+        tasks.add(new TravelCost(travelDetails1));
+        tasks.add(new TravelCost(travelDetails2));
+        tasks.add(new TravelCost(travelDetails3));
+        tasks.add(new TravelCost(travelDetails4));
+        tasks.add(new TravelCost(travelDetails5));
+
+        ExecutorService service = Executors.newFixedThreadPool(2);
+        try {
+            Double result = service.invokeAny(tasks);
+            // invokeAny takes multiple tasks and returns the result of firstly completing task
+            // rest of the tasks will be cancelled
+            System.out.println("Total Cost = "+ result);
+        } catch (ExecutionException e) {
+            throw new RuntimeException(e);
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        }
+    }
+}
+
+
+FILE: src\VirtualThread1.java
+------------------------------------------------------------------------------
+public class VirtualThread1 {
+    public static void main(String[] args) {
+        Thread thread= Thread.ofVirtual().name("Virtual Thread").unstarted(()->{
+            for(int i=0; i<10; i++){
+                System.out.println(Thread.currentThread().getName()+ " - "+i);
+            }
+        });
+        thread.start();
+        try {
+            thread.join();// main thread waits until virtual thread completes its execution
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        }
+    }
+}
+
+
+FILE: src\VirtualThread2.java
+------------------------------------------------------------------------------
+public class VirtualThread2 {
+    public static void main(String[] args) {
+        Thread thread = Thread.startVirtualThread(() -> {
+            for (int i = 0; i < 5; i++) {
+                System.out.println(Thread.currentThread().getName()+ " - "+i);
+            }
+        });
+        thread.setName("Virtual Thread 2");
+        try {
+            thread.join();
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        }
+    }
+}
+
+
+FILE: src\VirtualThread3.java
+------------------------------------------------------------------------------
+import java.util.concurrent.*;
+
+public class VirtualThread3 {
+    public static void main(String[] args) throws InterruptedException {
+        ExecutorService service= Executors.newVirtualThreadPerTaskExecutor();
+        // Identify how tgo provide name for thread using thread factory
+        Future future= service.submit(()->{
+            for(int i=0; i<5; i++){
+                System.out.println(Thread.currentThread().getName()+ "- "+i);
+            }
+        });
+        try {
+            future.get();
+        } catch (ExecutionException e) {
+            throw new RuntimeException(e);
+        }
+        service.shutdown();
+       // service.awaitTermination(5, TimeUnit.SECONDS);
+    }
+}
+
+
+FILE: src\VirtualThread4.java
+------------------------------------------------------------------------------
+public class VirtualThread4 {
+    public static void main(String[] args) {
+        Thread.Builder builder= Thread.ofVirtual().name("Virtual Thread 4");
+        Thread virtualThread=builder.start(()->{
+            for(int i=0; i< 5; i++){
+                System.out.println(Thread.currentThread().getName()+"- "+i);
+            }
+        });
+        try {
+            virtualThread.join();
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        }
+
+    }
+}
+
+==============================================================================
+LESSON: Week 7 Code(Friday & Saturday)
+==============================================================================
+
+FILE: src\CachedThreadPool.java
+------------------------------------------------------------------------------
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public class CachedThreadPool {
+    public static void main(String[] args) {
+        Order[] orders= new Order[15];
+        for(int i=0; i<orders.length; i++) {
+            orders[i] = new Order(i, "Order " + i);
+        }
+        ExecutorService executorService= Executors.newCachedThreadPool();
+        for(Order order: orders){
+            executorService.submit(new OrderProcess(order));
+        }
+
+        executorService.shutdown();
+    }
+}
+
+
+FILE: src\CallableMain.java
+------------------------------------------------------------------------------
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+public class CallableMain {
+    public static void main(String[] args) {
+        ExecutorService service= Executors.newSingleThreadExecutor();
+        Future future= service.submit(new SumCalculation());
+        //Future objects are used when task returns a value
+        // Sum value returned by the SumCalculation is stored inside Future Object
+
+        try {
+            System.out.println("Sum "+ future.get());// get method used to get the return value
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        } catch (ExecutionException e) {
+            throw new RuntimeException(e);
+        }
+
+        service.shutdown();
+    }
+
+}
+
+
+FILE: src\CustomThreadFactory.java
+------------------------------------------------------------------------------
+import java.util.concurrent.ThreadFactory;
+
+public class CustomThreadFactory implements ThreadFactory {
+    @Override
+    public Thread newThread(Runnable r) {
+        // Customize the thread properties that will be created in thread pool
+        Thread thread= new Thread(r, "Worker Thread");
+        thread.setPriority(Thread.MAX_PRIORITY);
+        return thread;
+    }
+}
+
+
+FILE: src\CustomThreadPool.java
+------------------------------------------------------------------------------
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+
+public class CustomThreadPool {
+    public static void main(String[] args) {
+        Order[] orders= new Order[15];
+        for(int i=0; i<orders.length; i++) {
+            orders[i] = new Order(i, "Order " + i);
+        }
+        //CUSTOM THREAD POOL
+        ThreadPoolExecutor threadPoolExecutor=
+                new ThreadPoolExecutor(2,4,
+                        6, TimeUnit.SECONDS, new ArrayBlockingQueue<>(5), new CustomThreadFactory(), new ThreadPoolExecutor.DiscardOldestPolicy());
+
+        // Abort Policy- Throws RejectionExecutionException
+        // CallerRunPolicy- Rejected Tasks will be executed by the thread that calls submit task
+        // DiscardPolicy - Discards the rejected task- No error message willbe throw
+        // DiscardOldPolicy- Rejects oldest task- No error message
+        // Add ThreadFactory to constructor only if customizing
+
+        for(Order order: orders){
+            threadPoolExecutor.submit(new OrderProcess(order));
+        }
+        threadPoolExecutor.shutdown();
+
+    }
+
+}
+
+
+FILE: src\Employee.java
+------------------------------------------------------------------------------
+public class Employee {
+    private int id;
+    private String name;
+    private int workingDays;
+    private double baseSalary;
+
+    public Employee(int id, String name, int workingDays, double baseSalary) {
+        this.id = id;
+        this.name = name;
+        this.workingDays = workingDays;
+        this.baseSalary = baseSalary;
+    }
+
+    public int getId() {
+        return id;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public int getWorkingDays() {
+        return workingDays;
+    }
+
+    public double getBaseSalary() {
+        return baseSalary;
+    }
+}
+
+
+FILE: src\EmployeeMain.java
+------------------------------------------------------------------------------
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+public class EmployeeMain {
+    public static void main(String[] args) throws ExecutionException, InterruptedException {
+        Employee employee1= new Employee(1, "Subhaka", 60, 56333);
+        Employee employee2= new Employee(2, "Jananie", 20, 35646);
+        Employee employee3= new Employee(3, "Methma", 40, 77466);
+        Employee employee4= new Employee(4, "Harini", 41, 35364);
+        Employee employee5= new Employee(5, "Salitha", 20, 75853);
+        Employee employee6= new Employee(6, "Savin", 12, 23466);
+        Employee employee7= new Employee(7, "Rajeiha", 18, 53562);
+        Employee employee8= new Employee(8, "Niyomal", 35, 84342);
+        Employee employee9= new Employee(9, "Thushini", 50, 63424);
+        Employee employee10= new Employee(10, "Gigara", 60, 34324);
+        List<Employee> employeeList= new ArrayList<>(List.of(
+                employee1, employee2, employee3, employee4,employee5,
+                employee6, employee7, employee8, employee9,employee10));
+
+        List<Future<Double>> futureList= new ArrayList<>();
+
+        ExecutorService executorService= Executors.newFixedThreadPool(3);
+        for(Employee employee: employeeList){
+            futureList.add(executorService.submit(new SalaryCalculation(employee)));
+        }
+
+        for(int i=0; i< futureList.size(); i++){
+            Employee employee= employeeList.get(i);
+            Future future= futureList.get(i);
+
+            System.out.println("Employee Name "+ employee.getName() + "| Salary= "+ future.get());
+        }
+    }
+}
+
+
+FILE: src\FixedThreadPool.java
+------------------------------------------------------------------------------
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public class FixedThreadPool {
+    public static void main(String[] args) {
+        Order[] orders= new Order[15];
+        for(int i=0; i<orders.length; i++) {
+            orders[i] = new Order(i, "Order " + i);
+        }
+
+            //Creates thread pool with 2 threads
+            ExecutorService executor = Executors.newFixedThreadPool(2);
+            for (int i=0; i< orders.length; i++){
+                executor.submit(new OrderProcess(orders[i]));
+            }
+
+            executor.shutdown();
+
+
+
+
+
+    }
+}
+
+
+FILE: src\Main.java
+------------------------------------------------------------------------------
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+
+//TIP To <b>Run</b> code, press <shortcut actionId="Run"/> or
+// click the <icon src="AllIcons.Actions.Execute"/> icon in the gutter.
+public class Main {
+    public static void main(String[] args) {
+        //TIP Press <shortcut actionId="ShowIntentionActions"/> with your caret at the highlighted text
+        // to see how IntelliJ IDEA suggests fixing it.
+        System.out.printf("Hello and welcome!");
+
+        for (int i = 1; i <= 5; i++) {
+
+            //TIP Press <shortcut actionId="Debug"/> to start debugging your code. We have set one <icon src="AllIcons.Debugger.Db_set_breakpoint"/> breakpoint
+            // for you, but you can always add more by pressing <shortcut actionId="ToggleLineBreakpoint"/>.
+            System.out.println("i = " + i);
+        }
+    }
+}
+
+
+FILE: src\Order.java
+------------------------------------------------------------------------------
+public class Order {
+    private int orderId;
+    private String orderName;
+
+    public Order(int orderId, String orderName) {
+        this.orderId = orderId;
+        this.orderName = orderName;
+    }
+
+    public int getOrderId() {
+        return orderId;
+    }
+
+    public String getOrderName() {
+        return orderName;
+    }
+}
+
+
+FILE: src\OrderProcess.java
+------------------------------------------------------------------------------
+public class OrderProcess implements Runnable{
+    private Order order;
+
+    public OrderProcess(Order order){
+        this.order=order;
+    }
+    @Override
+    public void run() {
+        System.out.println(Thread.currentThread().getName()+ "- Chef has started preparing the " +order.getOrderId()+ " | "+ order.getOrderName());
+        try {
+            Thread.sleep(500);// preparation time
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        }
+        System.out.println(Thread.currentThread().getName()+ "- Chef has finished the "+ order.getOrderId() + " | "+ order.getOrderName());
+    }
+}
+
+
+FILE: src\SalaryCalculation.java
+------------------------------------------------------------------------------
+import java.util.concurrent.Callable;
+
+public class SalaryCalculation implements Callable<Double> {
+    private Employee employee;
+
+    public SalaryCalculation(Employee employee){
+        this.employee=employee;
+    }
+    @Override
+    public Double call() throws Exception {
+        double totalSalary= totalSalaryCal();
+        return totalSalary;
+    }
+
+    public double totalSalaryCal(){
+        double totalSalary= employee.getWorkingDays()* employee.getBaseSalary();
+        return totalSalary;
+    }
+}
+
+
+FILE: src\ScheduledThreadPool.java
+------------------------------------------------------------------------------
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
+public class ScheduledThreadPool {
+    public static void main(String[] args) {
+        Order[] orders= new Order[15];
+        for(int i=0; i<orders.length; i++) {
+            orders[i] = new Order(i, "Order " + i);
+        }
+
+        ScheduledExecutorService executorService= Executors.newScheduledThreadPool(2);
+        for(Order order: orders){
+           // executorService.schedule(new OrderProcess(order),5, TimeUnit.SECONDS);
+            // executes the task after 5 seconds of running
+            //executorService.scheduleWithFixedDelay(new OrderProcess(order),2,8,TimeUnit.SECONDS);
+            // repeats the task with a delay after each task
+            // task - seconds waits for 8 seconds - repeats the task - again waits 8 seconds
+
+            executorService.scheduleAtFixedRate(new OrderProcess(order), 2, 8, TimeUnit.SECONDS);
+            //  Task 4 seconds - waits 4 seconds- repeats -task 7 seconds- wait for 1 second
+        }
+
+    }
+}
+
+
+FILE: src\SingleThreadExecutor.java
+------------------------------------------------------------------------------
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public class SingleThreadExecutor {
+    public static void main(String[] args) {
+        Order[] orders= new Order[15];
+        for(int i=0; i<orders.length; i++) {
+            orders[i] = new Order(i, "Order " + i);
+        }
+
+        ExecutorService executorService= Executors.newSingleThreadExecutor();
+        for(Order order: orders){
+            executorService.submit(new OrderProcess(order));
+        }
+        executorService.shutdown();
+    }
+}
+
+
+FILE: src\SumCalculation.java
+------------------------------------------------------------------------------
+import java.util.concurrent.Callable;
+
+public class SumCalculation implements Callable<Double> {
+    @Override
+    public Double call() throws Exception {
+        // Callable used to get return values
+        // call() similar to run() but call() has return type
+        double sum=0;
+        for(int i=0; i<10; i++){
+            sum+=i;
+        }
+        return sum;
+    }
+}
+
+==============================================================================
+LESSON: Week3_Code
+==============================================================================
+
+FILE: src\Main.java
+------------------------------------------------------------------------------
+//TIP To <b>Run</b> code, press <shortcut actionId="Run"/> or
+// click the <icon src="AllIcons.Actions.Execute"/> icon in the gutter.
+public class Main {
+    public static void main(String[] args) {
+        //TIP Press <shortcut actionId="ShowIntentionActions"/> with your caret at the highlighted text
+        // to see how IntelliJ IDEA suggests fixing it.
+        System.out.printf("Hello and welcome!");
+
+        for (int i = 1; i <= 5; i++) {
+            //TIP Press <shortcut actionId="Debug"/> to start debugging your code. We have set one <icon src="AllIcons.Debugger.Db_set_breakpoint"/> breakpoint
+            // for you, but you can always add more by pressing <shortcut actionId="ToggleLineBreakpoint"/>.
+            System.out.println("i = " + i);
+        }
+    }
+}
+
+
+FILE: src\MultiOrder.java
+------------------------------------------------------------------------------
+import java.util.ArrayList;
+import java.util.List;
+
+public class MultiOrder {
+    private List<String> orders;
+    private int capacity;
+
+    public MultiOrder(int capacity){
+        this.capacity=capacity;
+        orders=new ArrayList<>(capacity);
+    }
+
+    public synchronized void placeOrder(String food){
+        while (orders.size()==capacity){
+            try {
+                System.out.println(Thread.currentThread().getName()+ " Waiting...");
+                wait();
+            } catch (InterruptedException e) {
+                throw new RuntimeException(e);
+            }
+        }
+        // order can be placed
+        orders.add(food);// order is placed
+        System.out.println(Thread.currentThread().getName()+ " Placed order "+ food);
+        notifyAll();
+
+    }
+
+    public synchronized void takeOrder(){
+        while (orders.isEmpty()){
+            try {
+                System.out.println(Thread.currentThread().getName()+ " Waiting...");
+                wait();
+            } catch (InterruptedException e) {
+                throw new RuntimeException(e);
+            }
+        }
+        // order is available
+        String order=orders.remove(0);// consume the order
+        System.out.println(Thread.currentThread().getName()+ " Took the order " +order);
+        notifyAll();
+    }
+}
+
+
+FILE: src\MultiOrderMain.java
+------------------------------------------------------------------------------
+public class MultiOrderMain {
+    public static void main(String[] args) {
+        MultiOrder multiOrder= new MultiOrder(5);
+        Thread producer = new Thread(() -> {
+            for (int i = 0; i < 10; i++) {
+                multiOrder.placeOrder("Food "+i);
+            }
+        },"Producer");
+
+        Thread consumer = new Thread(() -> {
+            for (int i = 0; i < 10; i++) {
+                multiOrder.takeOrder();
+            }
+        },"Consumer");
+        producer.start();
+        consumer.start();
+    }
+}
+
+
+FILE: src\Order.java
+------------------------------------------------------------------------------
+public class Order {
+    private boolean orderAvailable=false;
+    private String order;
+
+    public synchronized void placeOrder(String food){
+        while (orderAvailable){
+            try {
+                System.out.println(Thread.currentThread().getName() + " Waiting....");
+                wait();
+            } catch (InterruptedException e) {
+                throw new RuntimeException(e);
+            }
+        }
+        // order is not available
+        this.order=food; // place the order
+        orderAvailable=true;
+        System.out.println(Thread.currentThread().getName()+ " placed the order "+ food);
+        notifyAll();
+    }
+
+    public synchronized void takeOrder(){
+        while (!orderAvailable){
+            try {
+                System.out.println(Thread.currentThread().getName()+ " Waiting...");
+                wait();
+            } catch (InterruptedException e) {
+                throw new RuntimeException(e);
+            }
+        }
+        // order is available
+        String currentOrder=order;// Consued the order
+        orderAvailable=false;
+        System.out.println(Thread.currentThread().getName()+ " Took the "+ currentOrder);
+        notifyAll();
+
+    }
+}
+
+
+FILE: src\OrderMain.java
+------------------------------------------------------------------------------
+public class OrderMain {
+    public static void main(String[] args) {
+        Order order= new Order();
+        Thread producer = new Thread(() -> {
+            for (int i = 0; i < 5; i++) {
+                order.placeOrder("Food "+i);
+            }
+        },"Producer");
+
+        Thread consumer = new Thread(() -> {
+            for (int i = 0; i < 5; i++) {
+                order.takeOrder();
+            }
+        },"Consumer");
+
+        producer.start();
+        consumer.start();
+    }
+}
+
+
+FILE: src\SingleSlotBlockingQueue.java
+------------------------------------------------------------------------------
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
+
+public class SingleSlotBlockingQueue {
+    private BlockingQueue<String> orders= new ArrayBlockingQueue<>(1);// single slot
+
+    public void placeOrder(String food){
+        try {
+            System.out.println(Thread.currentThread().getName()+ " placed order "+food);
+            orders.put(food);
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    public void takeOrder(){
+        try {
+            String order= orders.take();
+            System.out.println(Thread.currentThread().getName()+ " Took order "+order);
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        }
+    }
+}
+
+
+FILE: src\SingleSlotBQMain.java
+------------------------------------------------------------------------------
+public class SingleSlotBQMain {
+    public static void main(String[] args) {
+        SingleSlotBlockingQueue singleSlotBlockingQueue = new SingleSlotBlockingQueue();
+
+
+        Thread producer = new Thread(() -> {
+            for (int i = 0; i < 5; i++) {
+                singleSlotBlockingQueue.placeOrder("Food "+ i);
+                try {
+                    Thread.sleep(500);
+                } catch (InterruptedException e) {
+                    throw new RuntimeException(e);
+                }
+
+            }
+        }, "Producer");
+
+        Thread consumer = new Thread(() -> {
+            for (int i = 0; i < 5; i++) {
+                singleSlotBlockingQueue.takeOrder();
+                try {
+                    Thread.sleep(500);
+                } catch (InterruptedException e) {
+                    throw new RuntimeException(e);
+                }
+
+            }
+        }, "Consumer");
+        producer.start();
+        consumer.start();
+    }
+}
+
+
+FILE: src\SingleSlotReentrant.java
+------------------------------------------------------------------------------
+import java.util.concurrent.locks.Condition;
+import java.util.concurrent.locks.ReentrantLock;
+
+public class SingleSlotReentrant {
+    private boolean orderAvaiable=false;
+   private ReentrantLock lock = new ReentrantLock();
+    // used to define on which condition thread is put to wait
+    Condition condition= lock.newCondition();
+
+    private String order;
+
+    public void placeOrder(String food){
+        lock.lock(); // acquire  lock
+        try{
+            while (orderAvaiable){
+                System.out.println(Thread.currentThread().getName()+ " Waiting...");
+                condition.await();// puts the thread to wait
+            }
+
+            //order is not available
+            this.order=food;// placing the order
+            orderAvaiable=true;
+            System.out.println(Thread.currentThread().getName()+ " Placed order "+ food);
+            condition.signalAll();// notifies all thread in waiting state
+        }catch (InterruptedException e){
+            throw new RuntimeException(e);
+        }finally {
+            lock.unlock();
+        }
+    }
+    public void takeOrder() {
+        lock.lock();// acquire lock
+        try{
+            while (!orderAvaiable){
+                System.out.println(Thread.currentThread().getName()+" Waiting... ");
+                condition.await();
+            }
+            // order is available
+            String currentOrder=order;// consumes order
+            orderAvaiable=false;
+            System.out.println(Thread.currentThread().getName()+ " Took the order " +currentOrder );
+            condition.signalAll();// notifies the waiting threads
+
+        }catch (InterruptedException e){
+            throw new RuntimeException(e);
+        }finally {
+            lock.unlock();
+        }
+    }
+
+}
+
+
+FILE: src\SingleSlotReentrantMain.java
+------------------------------------------------------------------------------
+public class SingleSlotReentrantMain {
+    public static void main(String[] args) {
+        SingleSlotReentrant singleSlotReentrant = new SingleSlotReentrant();
+
+        Thread producer = new Thread(() -> {
+            for (int i = 0; i < 5; i++) {
+                singleSlotReentrant.placeOrder("Food " + i);
+            }
+        }, "Producer");
+
+        Thread consumer = new Thread(() -> {
+            for (int i = 0; i < 5; i++) {
+                singleSlotReentrant.takeOrder();
+            }
+        }, "Consumer");
+        producer.start();
+        consumer.start();
+    }
+}
+
+
+FILE: src\ThreadLifeCycle.java
+------------------------------------------------------------------------------
+public class ThreadLifeCycle {
+    private static Object lock = new Object();
+
+    public static void main(String[] args) throws InterruptedException {
+        Thread t1= new Thread(()->{
+            System.out.println(Thread.currentThread().getName()+" STATE: "+Thread.currentThread().getState());
+
+            synchronized (lock){
+                // T1 to wait for  seconds
+                try {
+                    Thread.sleep(2000);
+
+                    lock.wait();// T1 will put into wait state and releases the lock
+                } catch (InterruptedException e) {
+                    throw new RuntimeException(e);
+                }
+            }
+        }, "T1");
+
+        Thread t2 = new Thread(()->{
+            System.out.println("T2 trying to acquire the lock");
+            synchronized (lock){
+                lock.notifyAll();
+                System.out.println("T2 sending notification");
+            }
+
+        }, "T2");
+
+        // NEW
+        System.out.println("T1 STATE: "+t1.getState());
+        t1.start();
+        try {
+            Thread.sleep(200);
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        }
+
+        System.out.println("T1 STATE: " +t1.getState());
+
+        t2.start();
+
+        try {
+            Thread.sleep(200);
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        }
+
+        System.out.println("T2 STATE: " +t2.getState());
+        Thread.sleep(2100);
+
+        System.out.println("T1 STATE: "+ t1.getState());
+        System.out.println("T2 STATE: "+ t2.getState());
+
+    }
+}
+
