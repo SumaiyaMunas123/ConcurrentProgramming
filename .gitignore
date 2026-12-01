@@ -1,0 +1,22 @@
+# Java build output
+*.class
+**/out/
+**/target/
+**/build/
+**/.gradle/
+
+# IDE metadata
+.idea/
+*.iml
+.classpath
+.project
+.settings/
+
+# JVM crash and application logs
+hs_err_pid*
+replay_pid*
+*.log
+
+# OS metadata
+.DS_Store
+Thumbs.db

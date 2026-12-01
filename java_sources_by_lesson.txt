@@ -2780,3 +2780,547 @@ public class ThreadLifeCycle {
     }
 }
 
+
+==============================================================================
+LESSON: Week_10_Code(Fri and Sat)
+==============================================================================
+
+FILE: src\main\java\org\example\ApplicationStatus.java
+------------------------------------------------------------------------------
+package org.example;
+
+import java.util.concurrent.atomic.AtomicReference;
+
+public class ApplicationStatus {
+    public static void main(String[] args) throws InterruptedException {
+        AtomicReference<String> status= new AtomicReference<>("OFFLINE");
+
+        Thread t1= new Thread(()->{
+            if(status.compareAndSet("OFFLINE", "ONLINE")) {
+                System.out.println("Thread 1: Changed Status to ONLINE");
+            }else{
+                System.out.println("Thread 1:= Current Status: "+ status.get());
+            }
+        });
+
+        Thread t2= new Thread(()->{
+            if(status.compareAndSet("ONLINE", "BUSY")) {
+                System.out.println("Thread 2: Changed Status to BUSY");
+            }else{
+                System.out.println("Thread 2:= Current Status: "+ status.get());
+            }
+        });
+
+        Thread t3= new Thread(()->{
+            if(status.compareAndSet("BUSY", "OFFLINE")) {
+                System.out.println("Thread 3: Changed Status to OFFLINE");
+            }else{
+                System.out.println("Thread 3:= Current Status: "+ status.get());
+            }
+        });
+        t1.start();
+        t2.start();
+        t3.start();
+        t1.join();
+        t2.join();
+        t3.join();
+
+        System.out.println("Final Status: "+ status.get());
+
+    }
+}
+
+
+FILE: src\main\java\org\example\BlockingQueueExample.java
+------------------------------------------------------------------------------
+package org.example;
+
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
+
+public class BlockingQueueExample {
+    public static void main(String[] args) throws InterruptedException {
+        BlockingQueue<Integer> queue= new ArrayBlockingQueue<>(3);
+
+        Thread producer= new Thread(()->{
+            for(int i=0; i<=5; i++){
+                try {
+                    queue.put(i);
+                    System.out.println("Producer Added : "+i);
+                } catch (InterruptedException e) {
+                    throw new RuntimeException(e);
+                }
+            }
+        });
+
+        Thread consumer= new Thread(()->{
+            for(int i=0; i<=5; i++){
+                try {
+                int val= queue.take();
+                    System.out.println("Consumer Removed : "+val);
+                } catch (InterruptedException e) {
+                    throw new RuntimeException(e);
+                }
+            }
+        });
+        producer.start();
+        consumer.start();
+
+        producer.join();
+        consumer.join();
+
+        for(int i: queue){
+            System.out.println(i);
+        }
+    }
+}
+
+
+FILE: src\main\java\org\example\ConcurrentHashMapExample.java
+------------------------------------------------------------------------------
+package org.example;
+
+import java.util.concurrent.ConcurrentHashMap;
+
+public class ConcurrentHashMapExample {
+    public static void main(String[] args) throws InterruptedException {
+        ConcurrentHashMap<Integer,Integer> salaries= new ConcurrentHashMap<>();
+
+        Thread t1= new Thread(()->{
+            salaries.put(101,5000);
+            System.out.println("Thread 1: Added (101, 5000)");
+        });
+        Thread t2= new Thread(()->{
+            salaries.put(102,10000);
+            System.out.println("Thread 2: Added (102, 10000)");
+        });
+        Thread t3= new Thread(()->{
+            salaries.remove(101);
+            System.out.println("Thread 3: Removed (101, 5000)");
+        });
+
+        t1.start();
+        t2.start();
+        t3.start();
+        t1.join();
+        t2.join();
+        t3.join();
+
+        for(int i: salaries.values()){
+            System.out.println("Val: "+i);
+        }
+    }
+}
+
+
+FILE: src\main\java\org\example\ConcurrentLinkedQueueExample.java
+------------------------------------------------------------------------------
+package org.example;
+
+import java.util.concurrent.ConcurrentLinkedQueue;
+
+public class ConcurrentLinkedQueueExample {
+    public static void main(String[] args) throws InterruptedException {
+
+
+        ConcurrentLinkedQueue<Integer> queue = new ConcurrentLinkedQueue<>();
+
+        Thread producer = new Thread(() -> {
+            for (int i = 1; i <= 5; i++) {
+                queue.offer(i);
+                System.out.println("Added: " + i);
+            }
+        }, "Producer");
+
+        Thread consumer = new Thread(() -> {
+            for (int i = 1; i <= 5; i++) {
+                queue.remove(i);
+
+                System.out.println("Removed: " + i);
+            }
+        });
+
+        producer.start();
+        consumer.start();
+
+        producer.join();
+        consumer.join();
+
+        System.out.println("Remaining queue: " + queue);
+    }
+
+
+}
+
+
+FILE: src\main\java\org\example\CopyOnWriteExample.java
+------------------------------------------------------------------------------
+package org.example;
+
+import java.util.concurrent.CopyOnWriteArrayList;
+
+public class CopyOnWriteExample {
+    public static void main(String[] args) {
+        CopyOnWriteArrayList<Integer> values= new CopyOnWriteArrayList<>();
+        values.add(10);
+        values.add(20);
+        values.add(30);
+
+        Thread thread1= new Thread(()->{
+            values.add(40);
+            System.out.println("Thread 1: Added 40");
+        });
+
+        Thread thread2= new Thread(()->{
+            values.remove(0);
+            System.out.println("Thread 2: Removed 10");
+        });
+
+        Thread thread3= new Thread(()->{
+            for(int num: values){
+                System.out.println("Num: "+num);
+            }
+        });
+        thread1.start();
+        thread2.start();
+        thread3.start();
+    }
+}
+
+
+FILE: src\main\java\org\example\Count.java
+------------------------------------------------------------------------------
+package org.example;
+
+import java.util.concurrent.atomic.AtomicInteger;
+
+public class Count {
+
+    public static void main(String[] args) throws InterruptedException {
+        AtomicInteger count= new AtomicInteger();
+
+
+        Thread t1= new Thread(()->{
+            // count- count++;
+            for(int i=0;i<10; i++){
+                count.incrementAndGet();
+               // count.addAndGet(5);
+                //if the current value is 5, i need to update the count to 10
+                //count.compareAndSet(5,10);
+                count.set(10);
+
+                System.out.println(Thread.currentThread().getName()+" : "+ count.get());
+            }
+        },"Thread 1");
+
+        Thread t2= new Thread(()->{
+            // count- count++;
+            for(int i=0;i<10; i++){
+                count.incrementAndGet();
+                System.out.println(Thread.currentThread().getName()+" : "+ count.get());
+            }
+        },"Thread 2");
+
+        t1.start();
+        t2.start();
+
+        t1.join();
+        t2.join();
+        System.out.println("Final Count: "+ count.get());
+    }
+}
+
+
+FILE: src\main\java\org\example\GroupProject.java
+------------------------------------------------------------------------------
+package org.example;
+
+import java.util.concurrent.Phaser;
+
+public class GroupProject {
+    public static void main(String[] args) {
+        Phaser phaser= new Phaser(3);
+
+        for(int i=1; i<=3; i++){
+            int employeeId=i;
+            Thread employee= new Thread(()->{
+                System.out.println(Thread.currentThread().getName()+ " Started working on the Task");
+                try {
+                    Thread.sleep(500);
+                } catch (InterruptedException e) {
+                    throw new RuntimeException(e);
+                }
+                System.out.println(Thread.currentThread().getName()+ " Completed working on the Task");
+                phaser.arriveAndDeregister();
+            },"Employee "+ employeeId);
+            employee.start();
+        }
+        Thread manager= new Thread(()->{
+            phaser.awaitAdvance(0);// manager thread waits until phase 0 is completed
+            System.out.println("Manager Approved the Project");
+        },"Manager");
+        manager.start();
+    }
+}
+
+
+FILE: src\main\java\org\example\Main.java
+------------------------------------------------------------------------------
+package org.example;
+
+//TIP To <b>Run</b> code, press <shortcut actionId="Run"/> or
+// click the <icon src="AllIcons.Actions.Execute"/> icon in the gutter.
+public class Main {
+    public static void main(String[] args) {
+        //TIP Press <shortcut actionId="ShowIntentionActions"/> with your caret at the highlighted text
+        // to see how IntelliJ IDEA suggests fixing it.
+        System.out.printf("Hello and welcome!");
+
+        for (int i = 1; i <= 5; i++) {
+            //TIP Press <shortcut actionId="Debug"/> to start debugging your code. We have set one <icon src="AllIcons.Debugger.Db_set_breakpoint"/> breakpoint
+            // for you, but you can always add more by pressing <shortcut actionId="ToggleLineBreakpoint"/>.
+            System.out.println("i = " + i);
+        }
+    }
+}
+
+
+FILE: src\main\java\org\example\Order.java
+------------------------------------------------------------------------------
+package org.example;
+
+public class Order {
+    private int orderId;
+    private String orderName;
+    private String location;
+    private  double price;
+
+    public Order(int orderId, String orderName, String location, double price) {
+        this.orderId = orderId;
+        this.orderName = orderName;
+        this.location = location;
+        this.price = price;
+    }
+
+    public int getOrderId() {
+        return orderId;
+    }
+
+    public String getOrderName() {
+        return orderName;
+    }
+
+    public String getLocation() {
+        return location;
+    }
+
+    public double getPrice() {
+        return price;
+    }
+
+    @Override
+    public String toString() {
+        return "Order{" +
+                "orderId=" + orderId +
+                ", orderName='" + orderName + '\'' +
+                ", location='" + location + '\'' +
+                ", price=" + price +
+                '}';
+    }
+}
+
+
+FILE: src\main\java\org\example\OrderDelivery.java
+------------------------------------------------------------------------------
+package org.example;
+
+import java.util.concurrent.Exchanger;
+
+public class OrderDelivery {
+    public static void main(String[] args) {
+        Exchanger<String> exchanger = new Exchanger<>();
+
+        Thread worker1 = new Thread(() -> {
+            try {
+                String order1 = "Package B";
+                System.out.println(Thread.currentThread().getName() +
+                        " Has the Package: " + order1);
+
+                String received = exchanger.exchange(order1);
+
+                System.out.println(Thread.currentThread().getName() +
+                        " Received: " + received);
+            } catch (InterruptedException e) {
+                throw new RuntimeException(e);
+            }
+
+        }, "Worker 1");
+
+        Thread worker2 = new Thread(() -> {
+            try {
+                String order2 = "Package A";
+                System.out.println(Thread.currentThread().getName() +
+                        " Has the Package: " + order2);
+
+                String received = exchanger.exchange(order2);
+
+                System.out.println(Thread.currentThread().getName() +
+                        " Received: " + received);
+
+            } catch (InterruptedException e) {
+                throw new RuntimeException(e);
+            }
+
+
+        }, "Worker 2");
+        worker1.start();
+        worker2.start();
+    }
+}
+
+
+FILE: src\main\java\org\example\OrderMain.java
+------------------------------------------------------------------------------
+package org.example;
+
+import java.util.concurrent.Exchanger;
+
+public class OrderMain {
+    public static void main(String[] args) {
+        Exchanger<Order> exchanger= new Exchanger<>();
+
+        Thread worker1= new Thread(()->{
+            try {
+                Order order2 = new Order(2, "Order 2", "Kandy", 1000);
+                System.out.println(Thread.currentThread().getName() + " Has Order: " + order2);
+                Order received = exchanger.exchange(order2);
+                System.out.println(Thread.currentThread().getName() + " Has Received Order: " + received);
+
+            }catch (InterruptedException e){
+                throw new RuntimeException(e);
+            }
+        },"Worker 1");
+
+        Thread worker2= new Thread(()->{
+            try {
+                Order order1 = new Order(1, "Order 1", "Colombo", 2000);
+                System.out.println(Thread.currentThread().getName() + " Has Order: " + order1);
+                Order received = exchanger.exchange(order1);
+                System.out.println(Thread.currentThread().getName() + " Has Received Order: " + received);
+
+            }catch (InterruptedException e){
+                throw new RuntimeException(e);
+            }
+        },"Worker 2");
+
+        worker1.start();
+        worker2.start();
+    }
+}
+
+
+FILE: src\main\java\org\example\OrderPreparation.java
+------------------------------------------------------------------------------
+package org.example;
+
+import java.util.concurrent.Phaser;
+
+public class OrderPreparation {
+    public static void main(String[] args) {
+        Phaser phaser = new Phaser(3);
+
+        for (int i = 1; i <= 3; i++) {
+            int chefId = i;
+            Thread chef = new Thread(() -> {
+                try {
+                    // phase 0 - Preparing ingredients
+                    System.out.println(Thread.currentThread().getName() + " Started Preparing Ingredients");
+                    Thread.sleep(500);
+                    System.out.println(Thread.currentThread().getName() + " Finished Preparing Ingredients");
+                    phaser.arriveAndAwaitAdvance();
+                    // phase 1- Cooking
+//                    if(chefId==1){
+//                        phaser.register();// notifies new party added but no seperate thread creation
+//                        // thread creation for chef 4
+//                        new Thread(()->{
+//                            System.out.println(Thread.currentThread().getName()+
+//                                    " Joined in Phase 1 for Cooking");
+//                            try {
+//                                Thread.sleep(500);
+//                            } catch (InterruptedException e) {
+//                                throw new RuntimeException(e);
+//                            }
+//                            System.out.println(Thread.currentThread().getName()+
+//                                    " Completed Cooking and Leaves");
+//                            phaser.arriveAndDeregister();
+//                        },"Chef 4").start();
+//                    }
+                    if (chefId == 1) {
+                        phaser.bulkRegister(2);
+                        for (int j = 4; j < 6; j++) {
+                            int newChefId=j;
+                            new Thread(() -> {
+                                System.out.println(Thread.currentThread().getName()+
+                                        " Joined in Phase 1 for Cooking");
+                                try {
+                                    Thread.sleep(500);// cooking time
+                                } catch (InterruptedException e) {
+                                    throw new RuntimeException(e);
+                                }
+                                System.out.println(Thread.currentThread().getName()+
+                                        " Completed Cooking");
+                                phaser.arriveAndDeregister();// chef 4 and 5 completes and deregisters
+
+                            },"Chef "+ newChefId).start();
+                        }
+                    }
+                    System.out.println(Thread.currentThread().getName() + " Started Cooking");
+                    Thread.sleep(500);// cooking time
+                    System.out.println(Thread.currentThread().getName() + " Finished Cooking");
+                    phaser.arriveAndDeregister();
+
+                } catch (InterruptedException e) {
+                    throw new RuntimeException(e);
+                }
+            }, "Chef " + chefId);
+            chef.start();
+        }
+    }
+}
+
+
+FILE: src\main\java\org\example\ProcessStatus.java
+------------------------------------------------------------------------------
+package org.example;
+
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+
+public class ProcessStatus {
+    public static void main(String[] args) throws InterruptedException {
+        AtomicBoolean running= new AtomicBoolean();
+
+        Thread t1= new Thread(()->{
+            if(running.compareAndSet(false, true)){
+                System.out.println("Thread 1: Started the Process");
+            }else{
+                System.out.println("Thread 1: Process Already Running");
+            }
+        });
+        Thread t2= new Thread(()->{
+            if(running.compareAndSet(false, true)){
+                System.out.println("Thread 2: Started the Process");
+            }else{
+                System.out.println("Thread 2: Process Already Running");
+            }
+        });
+        t1.start();
+        t2.start();
+
+        t1.join();
+        t2.join();
+        running.set(false);
+        System.out.println("Final Status: "+ running.get());
+    }
+}
+
